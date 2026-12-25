@@ -7,7 +7,7 @@ import CryptoKit
 // Only accept the response to this request. Never log URLs or request bytes.
 @MainActor final class BrowserLogin {
     static let redirect = "http://127.0.0.1:1455/auth/callback"
-    /// OpenRouter returns no state of its own, so its address carries it.
+    /// Claude returns no state of its own, so its address carries it.
     enum Place { case chatGPT, openRouter }
     private let place: Place
     private var port: NWEndpoint.Port { place == .openRouter ? 1456 : 1455 }

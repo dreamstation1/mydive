@@ -54,3 +54,5 @@ Spoken replies use FluidAudio by FluidInference and Paradee-8M by Sahil Mahendra
 
 Keyboard layouts are adapted from Unicode CLDR release 43, keyboards/osx.
 See iOS/App/Unicode-License.txt for the copyright notice and license.
+
+This is a modified version of Mobile Dive by PallavAg (Apache-2.0). Changes: Claude is called directly with the owner's key, Apple speech recognition, Korean typing, no VPN or Control Center extension.

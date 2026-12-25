@@ -67,6 +67,9 @@ extension FlightFault {
         message: "iOS needs your approval to add Mobile Dive Local. It only connects this iPhone to itself.",
         steps: ["Tap Try again, then Allow, and enter your passcode.",
                 "On a work or school iPhone, an administrator may block VPNs."])
+    static let loopback = Self(code: 24, title: "Clash Mi를 켜 주세요",
+        message: "이 앱은 Clash Mi의 Loopback 프로필로 아이폰에 연결돼요.",
+        steps: ["Clash Mi를 열고 Loopback 프로필을 골라 연결하세요.", "돌아와서 Try again을 누르세요."])
     static let vpnStart = Self(code: 21, title: "The local VPN didn’t start",
         message: "Another VPN or a VPN rule may be holding the connection.",
         steps: ["In Settings → General → VPN & Device Management, disconnect other VPNs.",

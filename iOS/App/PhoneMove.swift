@@ -125,6 +125,20 @@ enum PhoneMove: Equatable {
         case "scroll up": return .drag(0.5, 0.28, 0.5, 0.72, 0.16)
         default: break
         }
+        switch plain.filter({ $0 != " " }) {
+        case "홈으로", "홈으로가", "홈으로가줘", "홈화면으로", "홈화면으로가줘", "홈화면": return .home
+        case "뒤로", "뒤로가", "뒤로가기", "뒤로가줘": return .drag(0.004, 0.5, 0.72, 0.5, 0.2)
+        case "내려", "내려줘", "아래로", "아래로내려", "아래로내려줘", "스크롤내려", "스크롤내려줘": return .drag(0.5, 0.72, 0.5, 0.28, 0.16)
+        case "올려", "올려줘", "위로", "위로올려", "위로올려줘", "스크롤올려", "스크롤올려줘": return .drag(0.5, 0.28, 0.5, 0.72, 0.16)
+        default: break
+        }
+        for verb in [" 열어줘", " 열어", " 켜줘", " 켜", " 실행해줘", " 실행"] where plain.hasSuffix(verb) {
+            var name = String(plain.dropLast(verb.count))
+            for extra in [" 앱", " 어플"] where name.hasSuffix(extra) { name.removeLast(extra.count) }
+            // One word only: "인스타 열고 …" is a longer request.
+            guard !name.contains(" "), LaunchName.valid(name) else { return nil }
+            return .open(name)
+        }
         for verb in ["open the ", "open ", "launch ", "switch to "] where plain.hasPrefix(verb) {
             let name = String(plain.dropFirst(verb.count))
             // More than a name is a longer request. The phone checks that it exists.
@@ -167,7 +181,9 @@ enum PhoneMove: Equatable {
 
     /// Keep each gesture within the 128-byte wire limit, without splitting a grapheme.
     static func typing(_ text: String, layout: TypingLayout = .current) -> [Gesture]? {
-        FlightPolicy.textSteps(plain(text), layout: layout, allowReturn: true)
+        // Checked as a whole: a long text is sent in pieces.
+        if layout.id == TypingLayout.korean.id, Hangul.korean(text), Hangul.latin(text) { return nil }
+        return FlightPolicy.textSteps(plain(text), layout: layout, allowReturn: true)
     }
 
     static func manual(pixels: Bool, folds: Bool) -> String {

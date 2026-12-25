@@ -12,11 +12,6 @@ import Foundation
     private(set) var shared=false
     /// Another VPN was up when ours started, so iOS has disconnected it.
     private(set) var displaced=false
-    private static func existing() async throws -> NETunnelProviderManager? {
-        try await NETunnelProviderManager.loadAllFromPreferences().first {
-            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == providerID
-        }
-    }
     private static func idle(_ connection:NEVPNConnection)->Bool {
         connection.status == .disconnected || connection.status == .invalid
     }
@@ -46,95 +41,17 @@ import Foundation
             session=nil
         }
         shared=false
-        let manager:NETunnelProviderManager
-        do {
-            let current=try await Self.existing()
-            // Our own route left on by an interrupted run. It carries nothing
-            // else, so close it here instead of sending the owner to Settings.
-            if let old=current?.connection,!Self.idle(old) {
-                old.stopVPNTunnel()
-                guard await Self.settle(old) else {throw FlightFault.vpnStop}
-            }
+        // This build has no VPN of its own, because a free Apple account can't
+        // sign one. A loopback app, such as Clash Mi, has to be on.
+        let first=loopback
+        loopback=nil
+        if let first,await first.value {shared=true;return}
+        for _ in 0..<3 {
             try Task.checkCancellation()
-            displaced=LoopbackProbe.hasVPN()
-            if displaced {
-                let returns:Bool
-                if let loopback {returns=await loopback.value}
-                else {returns=await LoopbackProbe.returns()}
-                self.loopback=nil
-                if returns {
-                    shared=true;displaced=false
-                    return
-                }
-            }
-            try Task.checkCancellation()
-            // A control may re-enable our previously approved profile when
-            // the owner allows switching. Only the visible app can create it.
-            if case .control(let allowSwitch)=launch {
-                guard !displaced || allowSwitch else {throw FlightFault.occupied}
-                guard let current,!current.isOnDemandEnabled,current.isEnabled || allowSwitch
-                else {throw FlightFault.vpnPermission}
-            }
-            if let current {manager=current}
-            else {
-                manager=NETunnelProviderManager()
-                let config=NETunnelProviderProtocol()
-                config.providerBundleIdentifier=Self.providerID
-                config.serverAddress="This iPhone"
-                config.disconnectOnSleep=true
-                manager.protocolConfiguration=config
-                manager.localizedDescription="Mobile Dive Local"
-            }
-            if !manager.isEnabled || manager.isOnDemandEnabled {
-                manager.isOnDemandEnabled=false
-                manager.isEnabled=true
-                try await manager.saveToPreferences()
-                try await manager.loadFromPreferences()
-            }
-        } catch let fault as FlightFault {throw fault}
-        catch is CancellationError {throw CancellationError()}
-        catch {throw FlightFault.vpnPermission.traced(Self.describe(error))}
-        try Task.checkCancellation()
-        guard let connection=manager.connection as? NETunnelProviderSession else {throw FlightFault.vpnStart}
-        session=connection
-        // Register before startTunnel so a fast connection cannot race the
-        // observer. A missed notification only delays us until the next tick.
-        let (updates,signal)=AsyncStream<Void>.makeStream(bufferingPolicy:.bufferingNewest(1))
-        let observer=NotificationCenter.default.addObserver(forName:.NEVPNStatusDidChange,
-            object:connection,queue:nil) { _ in signal.yield(()) }
-        let timer=Task {
-            for _ in 0..<48 {
-                do {try await Task.sleep(for:.milliseconds(250))} catch {return}
-                signal.yield(())
-            }
-            signal.finish()
+            if await LoopbackProbe.returns() {shared=true;return}
+            try? await Task.sleep(for:.milliseconds(300))
         }
-        defer {
-            timer.cancel()
-            NotificationCenter.default.removeObserver(observer)
-            signal.finish()
-        }
-        let began=ContinuousClock.now
-        do {try connection.startTunnel(options:["session":UUID().uuidString as NSString,"service":NSNumber(value:service)])}
-        catch {throw FlightFault.vpnStart.traced(Self.describe(error))}
-        signal.yield(())
-        for await _ in updates {
-            try Task.checkCancellation()
-            if connection.status == .connected {
-                #if DIVE_FLIGHT
-                // The provider answers only after its route and packet reader
-                // are installed. A status transition alone isn't sufficient.
-                let ready=await progress() >= 0
-                try Task.checkCancellation()
-                guard connection.status == .connected else {throw FlightFault.vpnLost}
-                if !ready {continue}
-                #endif
-                return
-            }
-            if ContinuousClock.now-began >= .milliseconds(1350), Self.idle(connection) {break}
-        }
-        try Task.checkCancellation()
-        throw FlightFault.vpnStart.traced(await Self.reason(connection))
+        throw FlightFault.loopback
     }
     /// Apple's error domain and number, never its text.
     nonisolated private static func describe(_ error:Error)->String {
@@ -158,14 +75,7 @@ import Foundation
         if session === connection {session=nil}
         return true
     }
-    func remove() async throws {
-        guard let current=try await Self.existing() else {return}
-        if !Self.idle(current.connection) {
-            current.connection.stopVPNTunnel()
-            guard await Self.settle(current.connection) else {throw FlightFault.vpnStop}
-        }
-        try await current.removeFromPreferences()
-    }
+    func remove() async throws {}
 }
 
 #if DIVE_FLIGHT

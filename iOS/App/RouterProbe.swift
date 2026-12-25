@@ -10,13 +10,13 @@ extension RouterSetup {
     }
     /// A whole request, the same for a call and for the test below.
     func body(_ messages: [[String: Any]], hands: RouterModel, folds: Bool) -> [String: Any] {
-        var body = options(for: hands)
         let more = tuning.words?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        body["messages"] = [["role": "system", "content": PhoneMove.manual(pixels: hands.pixels, folds: folds) + (more.isEmpty ? "" : "\nThe owner added: " + more)]] + messages
-        body["tools"] = PhoneMove.tools(pixels: hands.pixels, chains: hands.chains == true).map { tool -> [String: Any] in
-            ["type": "function", "function": tool.filter { $0.key != "type" }]
-        }
-        return body
+        let thinking = tuning.thinking ?? .low
+        return ClaudeWire.body(model: hands.id,
+                               system: PhoneMove.manual(pixels: hands.pixels, folds: folds) + (more.isEmpty ? "" : "\nThe owner added: " + more),
+                               tools: PhoneMove.tools(pixels: hands.pixels, chains: hands.chains == true), messages: messages,
+                               effort: [.off, .minimal].contains(thinking) ? "low" : thinking.rawValue,
+                               maxTokens: [.medium, .high].contains(thinking) ? 8000 : 2000)
     }
 }
 
@@ -33,7 +33,7 @@ enum RouterProbe {
     private static let target = (column: 2, row: 1), columns = 3, rows = 4
 
     static func run(_ setup: RouterSetup) async -> Outcome {
-        guard let key = RouterVault.read() else { return .failed("Connect OpenRouter first.") }
+        guard let key = RouterVault.read() else { return .failed("Connect Claude first.") }
         guard let image = keypad().cgImage, let photo = ScreenPatch.photo(image, tall: setup.tuning.side ?? 1024) else { return .missed }
         let hands = setup.fitted, size = (Double(photo.width), Double(photo.height))
         var body = setup.body([["role": "user", "content": [
@@ -41,27 +41,26 @@ enum RouterProbe {
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + photo.data.base64EncodedString()]],
         ] as [[String: Any]]]], hands: hands, folds: false)
         body["stream"] = false
-        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, timeoutInterval: 30)
+        var request = ClaudeWire.request(ClaudeWire.messages, key: key, timeout: 30)
         request.httpMethod = "POST"
-        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let http = URLSession(configuration: .ephemeral)
         // So the time is the model's and not the first connection's.
-        _ = await RouterCatalog.credit()
+        _ = try? await RouterCatalog.accepts(key)
         let start = ContinuousClock.now
         guard let (data, response) = try? await http.data(for: request) else { return .failed("No answer in time.") }
         let spent = (ContinuousClock.now - start) / .seconds(1)
         let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200, answer?["error"] == nil else {
-            // OpenRouter names the setting that didn't fit.
-            if let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty { return .failed("OpenRouter says: " + words.prefix(200)) }
+            // Claude names the setting that didn't fit.
+            if let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty { return .failed("Claude says: " + words.prefix(200)) }
             return .failed(RouterCall.Refusal(status: status == 200 ? 500 : status).fault.message)
         }
-        let message = (answer?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any]
-        guard let call = (message?["tool_calls"] as? [[String: Any]])?.first?["function"] as? [String: Any],
-              let name = call["name"] as? String, let arguments = call["arguments"] as? String else { return .missed }
+        guard let call = (answer?["content"] as? [[String: Any]])?.first(where: { $0["type"] as? String == "tool_use" }),
+              let name = call["name"] as? String, let input = call["input"] as? [String: Any],
+              let packed = try? JSONSerialization.data(withJSONObject: input) else { return .missed }
+        let arguments = String(decoding: packed, as: UTF8.self)
         func right(_ pixels: Bool) -> Bool {
             guard case .tap(let x, let y) = PhoneMove.read(name, arguments, size: pixels ? size : (1000, 1000)) else { return false }
             return spot(target.column, target.row).contains(CGPoint(x: x, y: y))

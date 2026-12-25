@@ -158,7 +158,7 @@ import AVFAudio
     /// Without notifications there is no other way to show a question.
     private func comeForward() async {
         guard phase == .live,app.applicationState != .active,let driver,let own=Bundle.main.bundleIdentifier else {return}
-        _=await driver.issue(.open("Mobile Dive"),app:own,before:now+3)
+        _=await driver.issue(.open("My Dive"),app:own,before:now+3)
     }
     func dismissError(){fault=nil;status="";checked=false}
     func clear(){guard phase == .idle else {return};dismissError();lastAnswer=nil}
@@ -176,20 +176,20 @@ import AVFAudio
         signingIn=true;dismissError()
         auth=Task{
             defer {signingIn=false;signedIn=connected;auth=nil}
-            do { if brain.routed {try await account.routerLogin()} else {try await account.browserLogin()} }
+            do { if brain.routed {throw GlideError.account("Paste your Claude key.")} else {try await account.browserLogin()} }
             catch is CancellationError {Brain.chosen=before;brain=before}
             catch { explain(.account((error as? GlideError)?.message ?? "Couldn’t sign in. Check your internet connection and try again.",at:brain.account)) }
         }
     }
     func cancelSignIn(){auth?.cancel()}
-    /// Saves an OpenRouter key its owner copied and switches to it. Says what was wrong otherwise.
+    /// Saves an Claude key its owner copied and switches to it. Says what was wrong otherwise.
     func connect(key:String) async -> String? {
         do {
-            guard try await RouterCatalog.accepts(key) else {return "OpenRouter didn’t accept that key."}
+            guard try await RouterCatalog.accepts(key) else {return "Claude didn’t accept that key."}
             guard phase == .idle,!signingIn else {return "Finish the call first."}
             try RouterVault.write(key)
         }
-        catch {return (error as? GlideError)?.message ?? "Couldn’t reach OpenRouter. Check your connection."}
+        catch {return (error as? GlideError)?.message ?? "Couldn’t reach Claude. Check your connection."}
         use(.mix);signedIn=connected;dismissError()
         return nil
     }
@@ -534,9 +534,9 @@ import AVFAudio
     private func readable(_ e:Error)->FlightFault {
         if let fault=e as? FlightFault {return fault}
         if let problem=e as? FlightAssets.Problem {return problem.fault.traced("\(problem) · \(FlightAssets.source)")}
-        if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? "OpenRouter" : "Skydive")}
+        if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? "Claude" : "Skydive")}
         let code=e as NSError
-        return .service("Couldn’t reach \(brain.routed ? "OpenRouter" : "OpenAI").",by:brain.routed ? "OpenRouter" : "Skydive").traced("\(code.domain) \(code.code)")
+        return .service("Couldn’t reach \(brain.routed ? "Claude" : "OpenAI").",by:brain.routed ? "Claude" : "Skydive").traced("\(code.domain) \(code.code)")
     }
     private func check(_ id:UUID)throws {
         try Task.checkCancellation()

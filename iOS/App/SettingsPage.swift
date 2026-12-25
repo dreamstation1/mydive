@@ -186,6 +186,7 @@ private struct KeyboardChoice: View {
             NavigationStack {
                 List {
                     Section {
+                        choice(.korean)
                         choice(.screen)
                     } footer: {
                         Text("Taps the keys you see. Slower, but works in any language.")

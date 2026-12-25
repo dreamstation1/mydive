@@ -179,12 +179,13 @@ enum CallControl: String, Codable, Sendable {
     }
 
     static func idleWasRead() -> Bool {
-        guard let query = key("awaiting-idle") else { return false }
+        guard let query = key("awaiting-idle") else { return true }
         return SecItemCopyMatching(query as CFDictionary, nil) == errSecItemNotFound
     }
 
     func save() -> Bool {
-        guard let query = Self.key() else { return false }
+        // Without the Control Center button there is nobody to tell.
+        guard let query = Self.key() else { return true }
         if self == .idle {
             let status = SecItemDelete(query as CFDictionary)
             return status == errSecSuccess || status == errSecItemNotFound
