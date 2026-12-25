@@ -206,13 +206,13 @@ import Foundation
     private func begin(_ words: String, gate: Gate, keep: Bool = false) {
         if !keep { early = nil }
         work?.cancel()
-        let before = work
+        let before = work, ahead = ahead
         work = Task { [weak self] in
             await before?.value
             guard !Task.isCancelled else { return }
             guard let self else { return }
             ignored = false
-            await serve(words, gate: gate)
+            await serve(words, gate: gate, ahead: ahead)
             if !Task.isCancelled, !ignored { workedAt = now }
             if !Task.isCancelled { work = nil }
         }
@@ -236,17 +236,21 @@ import Foundation
         counters["instant", default: 0] += 1
         let started = now
         work?.cancel()
-        let before = work
+        let before = work, ahead = ahead
         work = Task { [weak self] in
             await before?.value
             guard let self, !Task.isCancelled else { return }
-            let ok = await deliver([gesture])
+            var ok = false
+            // It may be open already, from while they were talking.
+            if case .open(let app) = gesture, let ahead, ahead.app == app { ok = await ahead.done.value }
+            guard !Task.isCancelled else { return }
+            if !ok { ok = await deliver([gesture]) }
             timings.append(String(format: "instant %@ %.2fs after the voice, took %.2fs", ok ? "done" : "failed", started - quietAt, now - started))
             if ok {
                 history.append(["role": "user", "content": "The owner says: " + words + "\n(Mobile Dive already did that by itself.)"])
                 history.append(["role": "assistant", "content": "OK."])
                 onStep?(.success)
-            } else if !Task.isCancelled { await serve(words, gate: Gate(open: true)) }
+            } else if !Task.isCancelled { await serve(words, gate: Gate(open: true), ahead: nil) }
             if !Task.isCancelled { workedAt = now; work = nil }
         }
         return true
@@ -258,7 +262,7 @@ import Foundation
     private struct Step { var id = ""; var name = ""; var arguments = ""; var done = false }
     private struct Outcome { let step: Step; let ok: Bool; let note: String }
 
-    private func serve(_ words: String, gate: Gate) async {
+    private func serve(_ words: String, gate: Gate, ahead: (app: String, done: Task<Bool, Never>)?) async {
         if quietAt == 0 { quietAt = now }
         var opened = ""
         if let ahead, await ahead.done.value { opened = "\n(You already opened \(ahead.app) while they were talking.)" }

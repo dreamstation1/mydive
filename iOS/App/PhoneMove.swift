@@ -150,8 +150,9 @@ enum PhoneMove: Equatable {
     }
 
     /// The app a request begins with, once its name is complete: "Open Notes
-    /// and write…" or "In Maps, how long…". English only.
+    /// and write…" or "In Maps, how long…".
     static func opening(_ words: String) -> String? {
+        if let app = KoreanTalk.opening(words) { return LaunchName.valid(app) ? app : nil }
         var rest = (words.lowercased() + " ")[...]
         for extra in ["please ", "okay ", "okay, ", "ok ", "hey ", "can you ", "could you "] where rest.hasPrefix(extra) { rest = rest.dropFirst(extra.count) }
         let ends: [String]

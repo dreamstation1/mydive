@@ -7,8 +7,10 @@ import Speech
 final class RouterEars: @unchecked Sendable {
     struct Words: Sendable { let text: String; let final: Bool; let finished: Double }
     static let language = "flight.speechLanguage"
-    /// How long a pause ends a sentence.
-    private static let pause = 0.8
+    /// How long a pause ends a sentence, and one that sounds complete.
+    private static let pause = 0.8, short = 0.5
+    /// After this the answer is prepared, but nothing is touched yet.
+    private static let hint = 0.3
 
     let mayRetry = true
     private let queue = DispatchQueue(label: "ears")
@@ -22,6 +24,7 @@ final class RouterEars: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     /// Answers from a recognition that was already closed don't count.
     private var round = 0
+    private var hinted = false
     private var text = "", changed = 0.0, began = 0.0, failures = 0, closed = false
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -84,12 +87,14 @@ final class RouterEars: @unchecked Sendable {
         guard !closed, let recognizer else { return }
         round += 1
         text = ""
+        hinted = false
         began = now
         changed = now
         let current = round
         let next = SFSpeechAudioBufferRecognitionRequest()
         next.shouldReportPartialResults = true
         next.taskHint = .dictation
+        next.contextualStrings = KoreanTalk.spoken
         if recognizer.supportsOnDeviceRecognition { next.requiresOnDeviceRecognition = true }
         request = next
         task = recognizer.recognitionTask(with: next) { [weak self] result, error in
@@ -108,6 +113,7 @@ final class RouterEars: @unchecked Sendable {
         guard !closed, current == round else { return }
         if let words, !words.isEmpty, words != text {
             text = words
+            hinted = false
             changed = now
             failures = 0
             if !last { feed.yield(Words(text: words, final: false, finished: 0)) }
@@ -125,9 +131,16 @@ final class RouterEars: @unchecked Sendable {
     }
     private func tick() {
         guard !closed, request != nil else { return }
-        if !text.isEmpty, now - changed >= Self.pause { commit(); end(); begin() }
+        if !text.isEmpty {
+            let quiet = now - changed
+            if quiet >= (KoreanTalk.complete(text) ? Self.short : Self.pause) { commit(); end(); begin() }
+            else if quiet >= Self.hint, !hinted {
+                hinted = true
+                feed.yield(Words(text: text, final: false, finished: 0.6))
+            }
+        }
         // A long silence would otherwise reach the limit of one recognition.
-        else if text.isEmpty, now - began > 50 { end(); begin() }
+        else if now - began > 50 { end(); begin() }
     }
     private func commit() {
         guard !text.isEmpty else { return }

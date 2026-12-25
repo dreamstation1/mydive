@@ -14,7 +14,7 @@ struct AdvancedPage: View {
             }
             FlightSection(title: "Timing") {
                 Switch(title: "Start before I finish", note: "Opens apps as you name them", icon: "bolt.fill", hue: .lilac, on: $setup.eager)
-                Switch(title: "Instant commands", note: "Such as “Open Maps”, in English", icon: "forward.fill", hue: .sky, on: $setup.instant)
+                Switch(title: "Instant commands", note: "Such as “유튜브 열어줘”", icon: "forward.fill", hue: .sky, on: $setup.instant)
             }
             FlightSection(title: "Extra instructions") {
                 Words(text: $setup.tuning.words.words, prompt: "Always use metric units.", id: "ai.words")

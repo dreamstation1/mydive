@@ -5,6 +5,11 @@ check(keys("안녕") == "dkssud", "안녕"); check(keys("10분 늦어") == "10qn
 check(keys("괜찮아 떡볶이 의왕") == "rhoscksgdk EjrqhRdl dmldhkd", "겹받침과 된소리"); check(Hangul.keys("a") == nil, "English is not Korean")
 check(Hangul.korean("ㅋㅋ") && Hangul.latin("ok요") && !Hangul.latin("안녕 1!"), "scripts")
 
+check(KoreanTalk.opening("유튜브 열어서 고양이") == "유튜브" && KoreanTalk.opening("인스타에서 엄마한테") == "인스타" && KoreanTalk.opening("카톡으로 늦는다고") == "카톡", "app named first")
+check(KoreanTalk.opening("홈으로 가줘") == nil && KoreanTalk.opening("바로 보내줘") == nil && KoreanTalk.opening("유튜브 열지 마") == nil && KoreanTalk.opening("사진에서 이거") == nil, "no app named")
+check(KoreanTalk.others("카톡").contains("카카오톡") && KoreanTalk.others("유튜브를").contains("youtube"), "other names")
+check(KoreanTalk.complete("엄마한테 늦는다고 보내줘") && !KoreanTalk.complete("엄마한테"), "whole request")
+
 let call: (String, String) -> [String: Any] = { id, name in ["id": id, "type": "function", "function": ["name": name, "arguments": "{\"x\":1}"]] }
 let picture: [String: Any] = ["role": "user", "content": [["type": "text", "text": "now"], ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,QUJD"]]] as [[String: Any]]]
 let history: [[String: Any]] = [

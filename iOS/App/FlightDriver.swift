@@ -168,6 +168,12 @@ final class FlightDriver:@unchecked Sendable {
     }
     func resolve(_ name:String)async->String? {
         guard LaunchName.valid(name) else {return nil}
+        for other in [name]+KoreanTalk.others(name) {
+            if let found=await identifier(other) {return found}
+        }
+        return nil
+    }
+    private func identifier(_ name:String)async->String? {
         return await run(on:labels) {[self] in
             guard !stopped,let device=link.device,
                   let found=flight_resolve_application(names.list,device,name) else {return nil}
