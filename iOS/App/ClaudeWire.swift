@@ -123,8 +123,12 @@ enum ClaudeWire {
                 case "text_delta": return (delta["text"] as? String, [])
                 case "input_json_delta":
                     if let index = steps[at] { return (nil, [Call(index: index, arguments: delta["partial_json"] as? String)]) }
-                case "thinking_delta": thinking[at]?["thinking"] = (thinking[at]?["thinking"] as? String ?? "") + (delta["thinking"] as? String ?? "")
-                case "signature_delta": thinking[at]?["signature"] = (thinking[at]?["signature"] as? String ?? "") + (delta["signature"] as? String ?? "")
+                case "thinking_delta":
+                    let grown = (thinking[at]?["thinking"] as? String ?? "") + (delta["thinking"] as? String ?? "")
+                    thinking[at]?["thinking"] = grown
+                case "signature_delta":
+                    let signature = (thinking[at]?["signature"] as? String ?? "") + (delta["signature"] as? String ?? "")
+                    self.thinking[at]?["signature"] = signature
                 default: break
                 }
             case "content_block_stop":

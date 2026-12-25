@@ -5,6 +5,14 @@ on:
 permissions:
   contents: write
 jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          swiftc iOS/App/ClaudeWire.swift iOS/App/Hangul.swift Tests/Claude/main.swift -o /tmp/check
+          /tmp/check
   build:
     runs-on: xcode-27
     timeout-minutes: 60
@@ -17,12 +25,26 @@ jobs:
           command -v xcodegen || brew install xcodegen
           rustup toolchain install 1.95.0 --profile minimal
           rustup target add --toolchain 1.95.0 aarch64-apple-ios
-      - name: Check
-        run: |
-          swiftc iOS/App/ClaudeWire.swift iOS/App/Hangul.swift Tests/Claude/main.swift -o /tmp/check
-          /tmp/check
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/sdk.zip
+            build/TestFlight/runtime
+          key: prepare-${{ hashFiles('iOS/Vendor/**', 'iOS/Native/**', 'Tools/*.sh') }}
       - name: Prepare
         run: FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/sdk.zip
+            build/TestFlight/runtime
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Build
         run: |
           set -o pipefail
@@ -34,6 +56,12 @@ jobs:
           zip -qry "$GITHUB_WORKSPACE/MyDive.ipa" Payload && ls -la "$GITHUB_WORKSPACE/MyDive.ipa"
       - uses: actions/upload-artifact@v4
         with: { name: MyDive, path: MyDive.ipa }
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: MyDive }
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "build-${{ github.run_number }}" MyDive.ipa --title "My Dive ${{ github.run_number }}" --notes "Sideloadly로 설치하세요." --target "$GITHUB_SHA"
+        run: gh release create "build-${{ github.run_number }}" MyDive.ipa -R "$GITHUB_REPOSITORY" --title "My Dive ${{ github.run_number }}" --notes "Sideloadly로 설치하세요." --target "$GITHUB_SHA"
