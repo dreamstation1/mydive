@@ -35,7 +35,11 @@ jobs:
             build/TestFlight/runtime
           key: prepare-${{ hashFiles('iOS/Vendor/**', 'iOS/Native/**', 'Tools/*.sh') }}
       - name: Prepare
-        run: FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
+        run: |
+          # The Metal compiler is a separate download. It arrives while the engine builds.
+          xcodebuild -downloadComponent MetalToolchain > /tmp/metal.log 2>&1 & metal=$!
+          FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
+          wait $metal || { cat /tmp/metal.log; exit 1; }
       - uses: actions/cache/save@v4
         if: steps.cache.outputs.cache-hit != 'true'
         with:
