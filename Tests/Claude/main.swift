@@ -21,7 +21,7 @@ let turns = body["messages"] as! [[String: Any]]
 check(JSONSerialization.isValidJSONObject(body), "valid JSON")
 check(turns.map { $0["role"] as! String } == ["user", "assistant", "user"], "roles take turns")
 let made = turns[1]["content"] as! [[String: Any]], got = turns[2]["content"] as! [[String: Any]]
-check(made.map { $0["type"] as! String } == ["thinking", "tool_use"], "thought first, step without a result left out")
+check(made.map { $0["type"] as! String } == ["tool_use"], "no thoughts, step without a result left out")
 check(got.map { $0["type"] as! String } == ["tool_result", "text", "image"], "result before the picture")
 check(got[0]["cache_control"] != nil && got[2]["cache_control"] == nil, "only the lasting part is cached")
 check((body["output_config"] as? [String: String])?["effort"] == "low" && body["temperature"] == nil, "effort")
@@ -36,6 +36,6 @@ let start = feed(#"{"type":"content_block_start","index":1,"content_block":{"typ
 let delta = feed(#"{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"x\":2}"}}"#).1
 _ = feed(#"{"type":"message_delta","usage":{"output_tokens":100}}"#)
 check(start.first?.index == 0 && start.first?.id == "t1" && delta.first?.arguments == "{\"x\":2}", "steps from the stream")
-check(reader.thoughts.first?["signature"] as? String == "abc", "thoughts kept")
+check(ClaudeWire.complaint(Data(#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low"}}"#.utf8)) == "Your credit balance is too low" && ClaudeWire.complaint(Data("x".utf8)) == nil, "reason for a refusal")
 check(abs(ClaudeWire.dollars("claude-sonnet-5-6", reader.usage) - 0.0032) < 1e-9, "cost")
 print("All good")

@@ -43,7 +43,7 @@ enum ClaudeWire {
         }
         for (index, message) in messages.enumerated() {
             // Everything before the newest picture is the same next time, so it is kept.
-            if index == messages.count - 1, index > 0, !turns.isEmpty, var last = turns[turns.count - 1].content.last, last["type"] as? String != "thinking" {
+            if index == messages.count - 1, index > 0, !turns.isEmpty, var last = turns[turns.count - 1].content.last {
                 last["cache_control"] = mark
                 turns[turns.count - 1].content[turns[turns.count - 1].content.count - 1] = last
             }
@@ -51,7 +51,8 @@ enum ClaudeWire {
             case "assistant":
                 var blocks = [[String: Any]]()
                 let calls = (message["tool_calls"] as? [[String: Any]] ?? []).filter { answered.contains($0["id"] as? String ?? "") }
-                if !calls.isEmpty { blocks += message["thoughts"] as? [[String: Any]] ?? [] }
+                // Its thoughts are left out. Claude refuses them once anything before
+                // them changed, and the picture they were about is always gone by then.
                 let words = (message["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if !words.isEmpty { blocks.append(["type": "text", "text": words]) }
                 for call in calls {
@@ -89,13 +90,18 @@ enum ClaudeWire {
         return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": String(url[url.index(after: comma)...])]]
     }
 
+    /// What Claude says is wrong, from the body of a refusal.
+    static func complaint(_ reply: Data) -> String? {
+        let answer = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]
+        guard let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty else { return nil }
+        return String(words.prefix(300))
+    }
+
     /// Reads one stream, event by event.
     struct Reader {
         struct Call { let index: Int; var id: String?; var name: String?; var arguments: String? }
         private(set) var usage = [String: Any]()
-        /// Claude wants its thoughts back beside the results of its steps.
-        private(set) var thoughts = [[String: Any]]()
-        private var steps = [Int: Int](), thinking = [Int: [String: Any]]()
+        private var steps = [Int: Int]()
 
         mutating func read(_ event: [String: Any]) throws -> (text: String?, calls: [Call]) {
             let at = event["index"] as? Int ?? 0
@@ -113,7 +119,6 @@ enum ClaudeWire {
                     let index = steps.count
                     steps[at] = index
                     return (nil, [Call(index: index, id: block["id"] as? String, name: block["name"] as? String)])
-                case "thinking", "redacted_thinking": thinking[at] = block
                 case "text": return (block["text"] as? String, [])
                 default: break
                 }
@@ -123,16 +128,8 @@ enum ClaudeWire {
                 case "text_delta": return (delta["text"] as? String, [])
                 case "input_json_delta":
                     if let index = steps[at] { return (nil, [Call(index: index, arguments: delta["partial_json"] as? String)]) }
-                case "thinking_delta":
-                    let grown = (thinking[at]?["thinking"] as? String ?? "") + (delta["thinking"] as? String ?? "")
-                    thinking[at]?["thinking"] = grown
-                case "signature_delta":
-                    let signature = (thinking[at]?["signature"] as? String ?? "") + (delta["signature"] as? String ?? "")
-                    self.thinking[at]?["signature"] = signature
                 default: break
                 }
-            case "content_block_stop":
-                if let done = thinking.removeValue(forKey: at) { thoughts.append(done) }
             default: break
             }
             return (nil, [])

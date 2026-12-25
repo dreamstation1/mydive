@@ -333,7 +333,7 @@ import Foundation
                 let refusal = error as? Refusal
                 onTrouble?("hands \(refusal?.status ?? (error as NSError).code)")
                 // Worth asking again. A refused key or used-up credit isn't.
-                if let refusal, [401, 402, 403].contains(refusal.status) || strikes > 8 { mayRejoin = false; onError?(refusal.fault); return }
+                if let refusal, refusal.broke || [401, 403].contains(refusal.status) || (refusal.status == 400 && strikes > 1) || strikes > 8 { mayRejoin = false; onError?(refusal.fault); return }
                 try? await Task.sleep(for: .milliseconds(300))
                 if steps.isEmpty { continue }
             }
@@ -356,7 +356,7 @@ import Foundation
             }
             history.append(["role": "assistant", "content": said, "tool_calls": steps.map {
                 ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments.isEmpty ? "{}" : $0.arguments]] as [String: Any]
-            }, "thoughts": thoughts])
+            }])
             for outcome in outcomes {
                 if outcome.step.name == "reply" { talked = true }
                 history.append(["role": "tool", "tool_call_id": outcome.step.id, "content": (outcome.ok ? "ok. " : "failed. ") + outcome.note])
@@ -526,7 +526,6 @@ import Foundation
     private struct Piece { struct Call { let index: Int; let id: String?; let name: String?; let arguments: String? }; var text: String?; var calls = [Call]() }
 
     private(set) var spent = 0.0
-    private var thoughts = [[String: Any]]()
 
     /// The screen changed after the picture, before the first step was chosen.
     private struct Moved: Error {}
@@ -539,7 +538,6 @@ import Foundation
         request.networkServiceType = .responsiveData
         request.httpBody = try JSONSerialization.data(withJSONObject: setup.body(messages, hands: hands, folds: capture?.pose?.folds == true))
         let looked = seen, started = now, sent = request, model = hands.id
-        thoughts = []
         return AsyncThrowingStream { feed in
             var chosen = false
             let reader = Task { @MainActor [weak self] in
@@ -550,18 +548,17 @@ import Foundation
                     guard let (bytes, response) = try await self?.first(sent) else { feed.finish(); return }
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard status == 200 else {
-                        #if DEBUG
                         var reply = Data()
-                        for try await byte in bytes { reply.append(byte); if reply.count > 600 { break } }
+                        for try await byte in bytes { reply.append(byte); if reply.count > 2000 { break } }
+                        #if DEBUG
                         self?.timings.append("HTTP \(status) " + String(decoding: reply, as: UTF8.self))
                         #endif
-                        throw Refusal(status: status)
+                        throw Refusal(status: status, reason: ClaudeWire.complaint(reply))
                     }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data: "),
                               let event = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8))) as? [String: Any] else { continue }
                         let read = try claude.read(event)
-                        self?.thoughts = claude.thoughts
                         let piece = Piece(text: read.text, calls: read.calls.map { .init(index: $0.index, id: $0.id, name: $0.name, arguments: $0.arguments) })
                         if !piece.calls.isEmpty || piece.text?.isEmpty == false { chosen = true }
                         feed.yield(piece)
@@ -592,12 +589,15 @@ import Foundation
 
     struct Refusal: Error {
         let status: Int
+        var reason: String?
+        /// Used-up credit also comes as a 400.
+        var broke: Bool { status == 402 || reason?.contains("credit balance") == true }
         var fault: FlightFault {
-            switch status {
-            case 400: .service("The model turned down its settings. Look under Your AI, Advanced.", by: "Claude")
+            if broke { return .service("Your Claude credit has run out.", by: "Claude") }
+            return switch status {
+            case 400: FlightFault.service("Claude turned down the request. " + (reason ?? "Look under Your AI, Advanced."), by: "Claude").traced("HTTP 400 " + (reason ?? ""))
             case 401: .account("Claude didn’t accept the saved key. Connect it again.", at: "Claude")
             case 404: .service("No service on Claude runs this model with these settings.", by: "Claude")
-            case 402: .service("Your Claude credit has run out.", by: "Claude")
             case 403: .service("This Claude key isn’t allowed to use the model.", by: "Claude")
             default: FlightFault.service("Claude couldn’t do that step.", by: "Claude").traced("HTTP \(status)")
             }
