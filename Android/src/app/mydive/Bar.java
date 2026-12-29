@@ -32,6 +32,8 @@ final class Bar {
     private final Runnable fold = this::dot;
     private TextView dot, line, ear;
     private boolean busy, open, asking;
+    /** Where the owner put it. */
+    private int home;
 
     Bar(Context context, Keep keep, Owner owner) {
         this.context = context; this.keep = keep; this.owner = owner;
@@ -46,7 +48,7 @@ final class Bar {
         place = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags(false), PixelFormat.TRANSLUCENT);
         place.gravity = Gravity.TOP | Gravity.END;
         place.x = px(6);
-        place.y = keep.barY() >= 0 ? keep.barY() : (int) (tall() * 0.32f);
+        home = keep.barY() >= 0 ? keep.barY() : (int) (tall() * 0.32f);
         place.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
         windows.addView(box, place);
         dot();
@@ -91,6 +93,7 @@ final class Bar {
     void dot() {
         if (busy) return;
         fresh(false, -2);
+        place.y = home;
         box.setBackground(null); box.setPadding(0, 0, 0, 0);
         dot = label("D", 17);
         dot.setGravity(Gravity.CENTER);
@@ -114,7 +117,7 @@ final class Bar {
                         if (Math.abs(e.getRawY() - from) > slop) moved = true;
                         if (moved) { place.y = start + (int) (e.getRawY() - from); show(); }
                     }
-                    case MotionEvent.ACTION_UP -> { if (moved) keep.barY(place.y); else v.performClick(); }
+                    case MotionEvent.ACTION_UP -> { if (moved) { home = place.y; keep.barY(home); } else v.performClick(); }
                     default -> { }
                 }
                 return true;
@@ -126,6 +129,7 @@ final class Bar {
     /** Open: a field to type in, and the switches. */
     void open() {
         fresh(true, wide());
+        place.y = Math.min(home, (int) (tall() * 0.1f));  // above any keyboard
         dark();
         LinearLayout row = new LinearLayout(context);
         EditText field = new EditText(context);
@@ -196,7 +200,7 @@ final class Bar {
         box.addView(row);
         show();
     }
-    void asked() { asking = false; line = null; }
+    void asked() { asking = false; line = null; place.y = home; }
 
     /** Gets out of the way of a finger. True if it had to move. */
     boolean aside(int x, int y) {

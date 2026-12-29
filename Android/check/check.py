@@ -27,7 +27,7 @@ def script(turn, w, h):
         0: [("open_app", {"name": "표적"})],
         1: [("wait", {"seconds": 4}), ("tap", at(.4, .1)), ("type", {"text": "안녕 abc", "enter": True}), ("press", {"button": "back"}), ("tap", at(.93, .345))],
         2: [("tap", at(.4, .1)), ("type", {"text": "다시", "replace": True}), ("tap", at(.3, .25))],
-        3: [("tap", at(.4, .5)), ("type", {"text": "hunter2"}), ("press", {"button": "home"})],
+        3: [("press", {"button": "back"}), ("tap", at(.4, .5)), ("type", {"text": "hunter2"}), ("press", {"button": "home"})],
         4: [("press", {"button": "back"}), ("swipe", {"from_x": w // 2, "from_y": int(h * .78), "to_x": w // 2, "to_y": int(h * .62)}), ("long_press", at(.3, .88)), ("tap", {"x": w * 3, "y": 5})],
         5: [("open_app", {"name": "없는앱"})],
         6: [("ask_owner", {"question": "표적에 3,000원을 보낼까?"})],
@@ -118,6 +118,7 @@ if bad: sys.exit(1)
 def request(words):
     a, b, c, d = bar(); sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
     until(lambda: bar()[2] - bar()[0] > dp(200)); time.sleep(1.5)
+    a, b, c, d = bar(); ok("the field is above the keyboard", d < int(re.findall(r"x(\d+)", sh("wm size"))[-1]) * .45, f"{b}-{d}")
     sh("input text " + words); time.sleep(.7); shot("4-open-" + words)
     a, b, c, d = bar(); sh(f"input tap {c - dp(45)} {b + dp(32)}")
 request("test")
@@ -135,7 +136,7 @@ ok("no password was typed", "secret focused" in got and not re.search(r"secret=[
 ok("scrolled", re.search(r"top=[1-9]", got)); ok("held", "long" in got)
 results = {r["tool_use_id"]: r for m in (seen[-1]["messages"] if seen else []) if m["role"] == "user" for r in m["content"] if r["type"] == "tool_result"}
 for r in results.values(): print("   ", r["tool_use_id"], r.get("is_error", False), r["content"][:110])
-ok("password refused, and the step after it", "password" in results["t3_2"]["content"] and results["t3_3"].get("is_error"))
+ok("password refused, and the step after it", "password" in results["t3_3"]["content"] and results["t3_4"].get("is_error"))
 ok("outside refused", "outside" in results["t4_4"]["content"]); ok("unknown app says which there are", "표적" in results["t5_1"]["content"])
 ok("the yes arrived", "said yes" in results["t6_1"]["content"])
 def bare(m): return [{k: v for k, v in b.items() if k != "cache_control"} for b in m["content"]]
