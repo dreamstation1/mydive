@@ -61,7 +61,7 @@ jobs:
           adb install out/check.apk; adb install out/target.apk
           PYTHONUNBUFFERED=1 python3 Android/check/check.py ${{ matrix.name }}
       - if: always()
-        run: adb logcat -d -t 3000 > out/${{ matrix.name }}-log.txt; rm -f out/*.apk
+        run: adb logcat -d -t 3000 > out/${{ matrix.name }}-log.txt; rm -f out/*.apk out/*.idsig
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "seen-${{ matrix.name }}", path: out }

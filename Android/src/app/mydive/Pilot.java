@@ -42,7 +42,7 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<String> past = new ArrayDeque<>();
-    private final Runnable colour = () -> { if (bar != null) bar.color(); };
+    private final Runnable colour = () -> { if (this.bar != null) this.bar.color(); };
     private Keep keep;
     private Bar bar;
     private Pointer pointer;
