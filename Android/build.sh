@@ -13,6 +13,7 @@ fi
 "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --java gen --min-sdk-version 30 --target-sdk-version 34 \
   --version-code "${VERSION:-1}" --version-name "1.${VERSION:-1}" -o app.apk res.zip
 javac -encoding UTF-8 --release 17 -Xlint:all,-serial -cp "$jar" -d classes $(find src gen -name '*.java')
+if [ -d check/talk ]; then javac -encoding UTF-8 -d talk src/app/mydive/Talk.java check/talk/Check.java; java -cp talk app.mydive.Check; fi
 "$tools/d8" --release --min-api 30 --lib "$jar" --output dex $(find classes -name '*.class')
 (cd dex && zip -q ../app.apk classes.dex)
 "$tools/zipalign" -p -f 4 app.apk aligned.apk

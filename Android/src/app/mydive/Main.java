@@ -64,6 +64,18 @@ public final class Main extends Activity {
         text("My Dive", 28, true);
         text(key && on ? "준비 끝! 화면 옆의 동그란 D를 누르거나 그냥 말하면 돼." : "아래 순서대로 한 번만 하면 돼.", 16, false);
 
+        if (key && on) {
+            EditText wish = new EditText(this);
+            wish.setHint("뭐 해 줄까?");
+            page.addView(wish, new LinearLayout.LayoutParams(-1, -2));
+            button("시키기", () -> {
+                String words = wish.getText().toString().trim();
+                if (words.isEmpty() || Pilot.now == null) return;
+                moveTaskToBack(true);
+                Pilot.now.asked(words);
+            });
+            button("하던 일 멈추기", () -> { if (Pilot.now != null) Pilot.now.stop(); });
+        }
         text((key ? "✓ " : "1. ") + "클로드 API 키", 18, true);
         if (key) text("들어 있어. 이 기기 안에만 잠가서 저장돼.", 15, false);
         EditText field = new EditText(this);
@@ -85,6 +97,7 @@ public final class Main extends Activity {
             ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS} : new String[]{Manifest.permission.RECORD_AUDIO}, 1));
         toggle("항상 듣기 (안 누르고 말하기)", keep.always(), keep::always);
         toggle("소리 내서 대답하기", keep.aloud(), keep::aloud);
+        toggle("화면 비우기 (D와 막대 숨기기)", keep.clean(), keep::clean);
 
         text("클로드", 18, true);
         RadioGroup group = new RadioGroup(this);

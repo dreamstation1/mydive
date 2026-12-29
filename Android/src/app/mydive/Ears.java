@@ -27,7 +27,7 @@ final class Ears implements RecognitionListener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable next = this::listen;
     private SpeechRecognizer recognizer;
-    private boolean local, always, once, hushed;
+    private boolean local, always, once, over;
     private int misses;
     private long began;
     boolean open;
@@ -59,16 +59,16 @@ final class Ears implements RecognitionListener {
     boolean able() { return allowed() && (local || SpeechRecognizer.isRecognitionAvailable(context)); }
     void always(boolean on) { always = on; if (on) again(0); else if (!once) close(); }
     void once() { once = true; misses = 0; again(0); }
-    /** Nothing is heard while the phone itself speaks. */
-    void hush(boolean on) { hushed = on; if (on) close(); else again(250); }
+    /** Claude's own voice counts as music. The owner may talk over it. */
+    void over(boolean on) { over = on; if (on) { if (!open) again(0); } else again(200); }
     void end() { always = once = false; close(); }
 
     private void again(long wait) { main.removeCallbacks(next); if (always || once) main.postDelayed(next, wait); }
     private boolean waits() {
-        if (hushed || !able()) return true;
+        if (!able()) return true;
         if (!context.getSystemService(PowerManager.class).isInteractive() || context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return true;
         // The recognizer would pause a video, and hear it. A tap on the dot still works.
-        return !once && context.getSystemService(AudioManager.class).isMusicActive();
+        return !once && !over && context.getSystemService(AudioManager.class).isMusicActive();
     }
     private void listen() {
         if (open || !(always || once)) return;

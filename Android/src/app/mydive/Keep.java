@@ -51,6 +51,8 @@ final class Keep {
     void aloud(boolean on) { store.edit().putBoolean("aloud", on).apply(); }
     boolean always() { return store.getBoolean("always", true); }
     void always(boolean on) { store.edit().putBoolean("always", on).apply(); }
+    boolean clean() { return store.getBoolean("clean", false); }
+    void clean(boolean on) { store.edit().putBoolean("clean", on).apply(); }
     int barY() { return store.getInt("barY", -1); }
     void barY(int y) { store.edit().putInt("barY", y).apply(); }
     int cap() { return store.getInt("cap", 10); }

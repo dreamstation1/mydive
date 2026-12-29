@@ -151,5 +151,18 @@ time.sleep(9); ok("folds again", bar()[2] - bar()[0] < dp(80))
 request("777"); time.sleep(4); shot("7-busy")
 a, b, c, d = bar(); sh(f"input tap {c - dp(40)} {(b + d) // 2}")
 ok("stop breaks the call off", broken.wait(10)); time.sleep(1); shot("8-stopped")
+sh("settings put secure enabled_accessibility_services null"); time.sleep(1)
+sh("am start -n app.mydive/.Main"); time.sleep(2)
+def off():
+    for n in nodes():
+        if "화면 비우기" in (n.get("text") or ""): return n
+for _ in range(6):
+    if off() is not None: break
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); sh(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .3)} 300"); time.sleep(1)
+ok("the switch is there", off() is not None)
+press(lambda n: "화면 비우기" in (n.get("text") or "")); sh("input keyevent 3")
+sh("settings put secure enabled_accessibility_services app.mydive/app.mydive.Pilot"); time.sleep(4)
+shown = [b for b in re.split(r"\n  Window #\d+ ", sh("dumpsys window windows"))[1:] if "mydive" in b and re.search(r"ty=(ACCESSIBILITY_OVERLAY|2032)\b", b) and "mViewVisibility=0x0" in b]
+ok("nothing of ours is on the screen", not shown, str(len(shown))); shot("9-clean")
 ok("nothing crashed", "app.mydive" not in adb("logcat", "-d", "-b", "crash"), adb("logcat", "-d", "-b", "crash")[-3000:])
 sys.exit(bool(bad))

@@ -23,7 +23,6 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
-import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -36,8 +35,6 @@ import org.json.JSONObject;
 public final class Pilot extends AccessibilityService implements Brain.Hands, Ears.Listener, Bar.Owner {
     /** Set while the owner has My Dive switched on in the accessibility settings. */
     static volatile Pilot now;
-    private static final List<String> STOP = List.of("멈춰", "그만", "그만해", "스톱", "정지", "취소", "멈춰줘", "잠깐만", "하지마", "stop");
-    private static final List<String> CHANGE = List.of("아니", "야", "말고", "클로드", "다이브");
     private static final int LONG = 1456;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -49,6 +46,9 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
     private Ears ears;
     private TextToSpeech voice;
     private boolean canSpeak;
+    /** What is being read out, and until when the microphone may still give it back. */
+    private String spoken = "", doing = "";
+    private long spokenUntil;
     private Brain brain;
     private volatile Brain running;
     private volatile long changed, shot, touched;
@@ -73,9 +73,9 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
             canSpeak = voice.setLanguage(Locale.KOREAN) >= TextToSpeech.LANG_AVAILABLE;
             voice.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
-                @Override public void onDone(String id) { main.post(() -> ears.hush(false)); }
-                @Override public void onError(String id) { main.post(() -> ears.hush(false)); }
-                @Override public void onStop(String id, boolean cut) { main.post(() -> ears.hush(false)); }
+                @Override public void onDone(String id) { main.post(Pilot.this::silent); }
+                @Override public void onError(String id) { main.post(Pilot.this::silent); }
+                @Override public void onStop(String id, boolean cut) { main.post(Pilot.this::silent); }
             });
         });
         now = this;
@@ -87,6 +87,7 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
         if (on) Mic.on(this); else Mic.off(this);
         ears.always(on);
         bar.color();
+        bar.again();
     }
     @Override public boolean onUnbind(Intent intent) {
         now = null;
@@ -116,17 +117,28 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
         hushVoice();
         ears.once();
     }
-    private void hushVoice() { if (voice != null) voice.stop(); ears.hush(false); }
-    @Override public void partly(String words) { if (brain == null) bar.tell(words, false); }
-    @Override public void heard(String words) {
-        String flat = words.replaceAll("[\\s.!?,]", "").toLowerCase(Locale.ROOT);
+    private void silent() { spokenUntil = SystemClock.uptimeMillis() + 2500; ears.over(false); }
+    private void hushVoice() { if (voice != null && voice.isSpeaking()) { voice.stop(); silent(); } }
+    /** Without Claude's own voice, if it was speaking. */
+    private String owners(String words) { return SystemClock.uptimeMillis() < spokenUntil ? Talk.without(words, spoken) : words; }
+    @Override public void partly(String heard) {
+        String words = owners(heard);
+        if (words.isEmpty()) return;
+        // Whoever talks over Claude gets silence at once.
+        if (voice != null && voice.isSpeaking()) hushVoice();
+        if (brain == null && !keep.clean()) bar.tell(words, false);
+        else if (brain != null && Talk.stop(words)) stop();
+    }
+    @Override public void heard(String all) {
+        String words = owners(all);
+        if (words.isEmpty()) return;
         if (brain != null) {
             // A video or someone else in the room shouldn't break off a job.
-            if (STOP.contains(flat)) stop();
-            else if (CHANGE.stream().anyMatch(flat::startsWith)) asked(words);
+            if (Talk.stop(words)) stop();
+            else if (Talk.breaksIn(words)) asked(words);
             return;
         }
-        if (STOP.contains(flat)) { bar.idle(); return; }
+        if (Talk.stop(words)) { hushVoice(); bar.idle(); return; }
         asked(words);
     }
     @Override public void stop() {
@@ -141,7 +153,8 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
         if (key.isEmpty()) { settings(); return; }
         if (keep.spent() >= keep.cap()) { bar.asked(); bar.tell("이번 달에 정한 " + keep.cap() + "달러를 다 썼어. 앱 설정에서 늘릴 수 있어.", false); return; }
         Brain before = brain;
-        if (before != null) before.cancel();
+        if (before != null) { before.cancel(); remember(doing, "(They broke in before this was finished.)"); }
+        doing = words;
         hushVoice();
         bar.asked();
         bar.tell("하는 중… " + words, true);
@@ -149,6 +162,7 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
         String recap = String.join("\n", past);
         new Thread(() -> work(job, before, words, recap), "job").start();
     }
+    private void remember(String words, String reply) { past.add("Owner: " + words + "\nYou: " + reply); while (past.size() > 5) past.remove(); }
     private void work(Brain job, Brain before, String words, String recap) {
         String reply;
         try {
@@ -168,13 +182,16 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
             bar.asked();
             if (last == null) { bar.idle(); return; }
             if (last.contains(Brain.NOT_ME)) { bar.idle(); return; }
-            past.add("Owner: " + words + "\nYou: " + last);
-            while (past.size() > 5) past.remove();
-            bar.tell(last, false);
-            if (keep.aloud() && canSpeak) {
-                ears.hush(true);
-                if (voice.speak(last, TextToSpeech.QUEUE_FLUSH, new Bundle(), "reply") != TextToSpeech.SUCCESS) ears.hush(false);
+            remember(words, last);
+            boolean aloud = keep.aloud() && canSpeak;
+            if (aloud) {
+                spoken = last;
+                spokenUntil = Long.MAX_VALUE;
+                ears.over(true);
+                aloud = voice.speak(last, TextToSpeech.QUEUE_FLUSH, new Bundle(), "reply") == TextToSpeech.SUCCESS;
+                if (!aloud) silent();
             }
+            if (aloud && keep.clean()) bar.idle(); else bar.tell(last, false);
         });
     }
 

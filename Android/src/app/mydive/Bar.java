@@ -81,6 +81,7 @@ final class Bar {
         dot = line = ear = null;
         open = typing; asking = false;
         box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(View.VISIBLE);
         place.flags = flags(typing);
         place.width = width;
     }
@@ -102,6 +103,7 @@ final class Bar {
         slide(dot, this::open);
         color();
         show();
+        if (keep.clean()) box.setVisibility(View.GONE);
     }
     void color() { if (dot != null) dot.setBackground(round(owner.listening() ? ORANGE : GRAY, px(22))); if (ear != null) { ear.setText(owner.listening() ? "듣는 중" : "말하기"); ear.setBackground(round(owner.listening() ? ORANGE : 0xFF48484A, px(14))); } }
 
@@ -181,10 +183,13 @@ final class Bar {
             slide(line, () -> { if (!busy) open(); });
         }
         line.setText(words);
+        if (working && keep.clean()) box.setVisibility(View.GONE);
         show();
         box.removeCallbacks(fold);
         if (!working) box.postDelayed(fold, 6000 + words.length() * 90L);
     }
+    /** After the owner changed whether the dot may be seen. */
+    void again() { if (!open && !asking && line == null) dot(); }
     void idle() { busy = false; asking = false; dot(); }
 
     void ask(String question, Consumer<Boolean> answer) {
@@ -204,6 +209,7 @@ final class Bar {
 
     /** Gets out of the way of a finger. True if it had to move. */
     boolean aside(int x, int y) {
+        if (box.getVisibility() != View.VISIBLE) return false;
         int[] at = new int[2];
         box.getLocationOnScreen(at);
         Rect mine = new Rect(at[0] - px(6), at[1] - px(6), at[0] + box.getWidth() + px(6), at[1] + box.getHeight() + px(6));
