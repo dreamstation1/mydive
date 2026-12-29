@@ -71,7 +71,7 @@ public final class Main extends Activity {
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         page.addView(field, new LinearLayout.LayoutParams(-1, -2));
-        button("키 저장", () -> save(field.getText().toString().trim()));
+        button("키 저장", () -> { save(field.getText().toString().trim()); field.setText(""); });
 
         text((on ? "✓ " : "2. ") + "화면을 보고 누르는 권한", 18, true);
         if (!on) {
@@ -114,6 +114,9 @@ public final class Main extends Activity {
         });
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(scroll);
+        boolean night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : light, light);
     }
     private void save(String key) {
         if (!key.matches("[\\x21-\\x7E]{8,400}")) { say("키를 다시 복사해서 붙여넣어 줘."); return; }

@@ -88,8 +88,8 @@ def press(test):
     return until(find, 25)
 def bar():
     """Where our bar is: the overlay of ours that isn't the whole screen."""
-    for block in sh("dumpsys window windows").split("Window #")[1:]:
-        if "ty=ACCESSIBILITY_OVERLAY" not in block or "NOT_TOUCHABLE" in block: continue
+    for block in re.split(r"\n  Window #\d+ ", sh("dumpsys window windows"))[1:]:
+        if not re.search(r"ty=(ACCESSIBILITY_OVERLAY|2032)\b", block) or "NOT_TOUCHABLE" in block or "mydive" not in block: continue
         f = re.search(r"\bframe=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", block)
         if f: return tuple(map(int, f.groups()))
 def log(): return adb("logcat", "-d", "-s", "TARGET:I", "-v", "raw")
@@ -108,8 +108,12 @@ prefs = sh("run-as app.mydive cat shared_prefs/mydive.xml 2>&1")
 ok("the key isn't readable", "pretend-key" not in prefs)
 sh("pm grant app.mydive android.permission.RECORD_AUDIO"); sh("pm grant app.mydive android.permission.POST_NOTIFICATIONS")
 sh("settings put secure enabled_accessibility_services app.mydive/app.mydive.Pilot; settings put secure accessibility_enabled 1")
-ok("the dot shows", until(bar)); time.sleep(2); shot("2-ready")
+found = until(bar)
+if not found:
+    for block in re.split(r"\n  Window #\d+ ", sh("dumpsys window windows")): print("WINDOW", block[:1500] if "ACCESSIBILITY" in block or "2032" in block or "mydive" in block else block[:80])
+ok("the dot shows", found); time.sleep(2); shot("2-ready")
 sh("input keyevent 3"); time.sleep(2); shot("3-dot")
+if bad: sys.exit(1)
 
 def request(words):
     a, b, c, d = bar(); sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
