@@ -378,6 +378,14 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
         if (!performGlobalAction(action)) throw new Trouble("The button didn't work.");
         changed = SystemClock.uptimeMillis();
         rest(250);
+        // A keyboard on its way down still catches the next touch.
+        if (!button.equals("back")) return;
+        for (int i = 0; i < 10 && keyboard(); i++) rest(80);
+        rest(120);
+    }
+    private boolean keyboard() {
+        for (var window : getWindows()) if (window.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+        return false;
     }
     private String ask(String question) throws Trouble, InterruptedException {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
