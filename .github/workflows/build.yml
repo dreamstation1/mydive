@@ -1,6 +1,7 @@
 name: Build IPA
 on:
   push:
+    branches-ignore: [android]
   workflow_dispatch:
 permissions:
   contents: write

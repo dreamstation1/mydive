@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pilot">말이나 글로 시키면 클로드가 화면을 보고 대신 눌러 줘. 일을 시켰을 때만 화면 사진을 Anthropic으로 보내.</string>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#F26B21</item>
+    </style>
+</resources>
