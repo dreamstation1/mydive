@@ -60,6 +60,13 @@ jobs:
         run: |
           adb install out/check.apk; adb install out/target.apk
           PYTHONUNBUFFERED=1 python3 Android/check/check.py ${{ matrix.name }}
+          if [ ${{ matrix.name }} = phone ]; then
+            adb uninstall app.mydive; adb root; sleep 2; adb wait-for-device
+            adb shell 'setprop persist.sys.locale ko-KR; setprop ctl.restart zygote'; sleep 25
+            timeout 90 adb wait-for-device shell 'until dumpsys window | grep -q "mCurrentFocus=Window.*auncher"; do sleep 2; done' || true
+            sleep 8; adb install out/check.apk
+            PYTHONUNBUFFERED=1 python3 Android/check/guide.py
+          fi
       - if: always()
         run: adb logcat -d -t 3000 > out/${{ matrix.name }}-log.txt; rm -f out/*.apk out/*.idsig
       - if: always()
