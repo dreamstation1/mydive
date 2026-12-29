@@ -47,7 +47,7 @@ class Claude(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         seen.append(body)
         turn = len(body["messages"]) // 2
-        words = json.dumps(body["messages"][0], ensure_ascii=False)
+        words = body["messages"][0]["content"][0]["text"].split("The owner says: ")[-1]
         w, h = map(int, re.findall(r"(\d+) by (\d+) pixels", json.dumps(body["messages"][-1]))[-1])
         self.send_response(200); self.send_header("content-type", "text/event-stream"); self.send_header("connection", "close"); self.end_headers()
         def send(e): self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
