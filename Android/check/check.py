@@ -25,7 +25,7 @@ def script(turn, w, h):
     at = lambda x, row: {"x": int(w * x), "y": int(h * row)}
     return {
         0: [("open_app", {"name": "표적"})],
-        1: [("tap", at(.4, .1)), ("type", {"text": "안녕 abc", "enter": True}), ("press", {"button": "back"}), ("tap", at(.93, .345))],
+        1: [("wait", {"seconds": 4}), ("tap", at(.4, .1)), ("type", {"text": "안녕 abc", "enter": True}), ("press", {"button": "back"}), ("tap", at(.93, .345))],
         2: [("tap", at(.4, .1)), ("type", {"text": "다시", "replace": True}), ("tap", at(.3, .25))],
         3: [("tap", at(.4, .5)), ("type", {"text": "hunter2"}), ("press", {"button": "home"})],
         4: [("press", {"button": "back"}), ("swipe", {"from_x": w // 2, "from_y": int(h * .78), "to_x": w // 2, "to_y": int(h * .62)}), ("long_press", at(.3, .88)), ("tap", {"x": w * 3, "y": 5})],
@@ -52,7 +52,7 @@ class Claude(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("content-type", "text/event-stream"); self.send_header("connection", "close"); self.end_headers()
         def send(e): self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
         send({"type": "message_start", "message": {"usage": {"input_tokens": 1000, "output_tokens": 1}}})
-        if "slow" in words:
+        if "777" in words:
             try:
                 for _ in range(60): send({"type": "ping"}); time.sleep(.5)
             except OSError: broken.set()
@@ -90,7 +90,7 @@ def bar():
     """Where our bar is: the overlay of ours that isn't the whole screen."""
     for block in re.split(r"\n  Window #\d+ ", sh("dumpsys window windows"))[1:]:
         if not re.search(r"ty=(ACCESSIBILITY_OVERLAY|2032)\b", block) or "NOT_TOUCHABLE" in block or "mydive" not in block: continue
-        f = re.search(r"\bframe=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", block)
+        f = re.search(r"[ m][fF]rame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", block)
         if f: return tuple(map(int, f.groups()))
 def log(): return adb("logcat", "-d", "-s", "TARGET:I", "-v", "raw")
 unit = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
@@ -147,7 +147,7 @@ import base64
 for i, s in enumerate(seen): open(f"out/{name}-claude{i}.jpg", "wb").write(base64.b64decode(s["messages"][-1]["content"][-1]["source"]["data"]))
 
 time.sleep(9); ok("folds again", bar()[2] - bar()[0] < dp(80))
-request("slow"); time.sleep(4); shot("7-busy")
+request("777"); time.sleep(4); shot("7-busy")
 a, b, c, d = bar(); sh(f"input tap {c - dp(40)} {(b + d) // 2}")
 ok("stop breaks the call off", broken.wait(10)); time.sleep(1); shot("8-stopped")
 ok("nothing crashed", "app.mydive" not in adb("logcat", "-d", "-b", "crash"), adb("logcat", "-d", "-b", "crash")[-3000:])

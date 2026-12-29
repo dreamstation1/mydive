@@ -51,7 +51,7 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
     private boolean canSpeak;
     private Brain brain;
     private volatile Brain running;
-    private volatile long changed, shot;
+    private volatile long changed, shot, touched;
     private volatile int width = 1, height = 1;
     private volatile float scale = 1;
 
@@ -245,7 +245,9 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
             @Override public void onCompleted(GestureDescription g) { done.complete(true); }
             @Override public void onCancelled(GestureDescription g) { done.complete(false); }
         }, main);
-        if (!taken || !Boolean.TRUE.equals(await(done, 8000))) throw new Trouble("The touch was interrupted, maybe by the owner's own finger. Look again.");
+        boolean whole = taken && Boolean.TRUE.equals(await(done, 8000));
+        touched = SystemClock.uptimeMillis();
+        if (!whole) throw new Trouble("The touch was interrupted, maybe by the owner's own finger. Look again.");
     }
     private void tap(float[] at, long time, int times) throws Trouble, InterruptedException {
         reach(at);
@@ -297,8 +299,14 @@ public final class Pilot extends AccessibilityService implements Brain.Hands, Ea
 
     private void type(String text, boolean replace, boolean enter) throws Trouble, InterruptedException {
         AccessibilityNodeInfo field = null;
-        // The cursor may take a moment to appear after the tap.
-        for (int i = 0; i < 12 && field == null; i++) { field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); if (field == null) rest(100); }
+        // The cursor takes a moment to move after a tap. Until then Android names the field it was in before.
+        rest(Math.max(0, touched + 450 - SystemClock.uptimeMillis()));
+        for (int i = 0; i < 25 && field == null; i++) {
+            if (Build.VERSION.SDK_INT >= 33) clearCache();
+            field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (field != null && !(field.refresh() && field.isFocused())) field = null;
+            if (field == null) rest(100);
+        }
         if (field != null && getPackageName().contentEquals(field.getPackageName() == null ? "" : field.getPackageName())) throw new Trouble("That field is My Dive's own.");
         if (field != null && field.isPassword()) throw new Trouble("This is a password field. The owner has to type it.");
         boolean done = false;
